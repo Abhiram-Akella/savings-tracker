@@ -28,3 +28,7 @@ test('AMFI lines give NAV and date', () => {
   assert.deepStrictEqual(L.parseNav(t, [135762]), { 135762: { price: 31.4826, date: '2026-12-28' } });
   assert.strictEqual(L.parseNav(t, ['INF846K01WO1']).INF846K01WO1.price, 31.4826);
 });
+test('website and Apps Script share the same calculations', () => {
+  const fs = require('node:fs');
+  assert.strictEqual(fs.readFileSync(__dirname + '/../docs/logic.js', 'utf8'), fs.readFileSync(__dirname + '/../apps-script/Logic.js', 'utf8'));
+});
