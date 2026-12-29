@@ -90,17 +90,18 @@ var Logic = (function () {
     };
   }
 
-  /* AMFI NAVAll.txt: code first, NAV and date (28-Dec-2026) last, separated by ';'. */
+  /* AMFI NAVAll.txt: code or ISIN, NAV and date (28-Dec-2026) last, separated by ';'. */
   function parseNav(text, codes) {
     var want = {}, out = {}, months = 'JanFebMarAprMayJunJulAugSepOctNovDec';
     codes.forEach(function (c) { want[String(c)] = true; });
     text.split('\n').forEach(function (line) {
       var f = line.trim().split(';');
-      if (f.length < 6 || !want[f[0]]) return;
+      var key = want[f[0]] ? f[0] : f[1];
+      if (f.length < 6 || !want[key]) return;
       var nav = Number(f[f.length - 2]), m = /^(\d\d)-(\w{3})-(\d{4})$/.exec(f[f.length - 1]);
       if (!(nav > 0) || !m) return;
       var month = months.indexOf(m[2]) / 3 + 1;
-      out[f[0]] = { price: nav, date: m[3] + '-' + ('0' + month).slice(-2) + '-' + m[1] };
+      out[key] = { price: nav, date: m[3] + '-' + ('0' + month).slice(-2) + '-' + m[1] };
     });
     return out;
   }

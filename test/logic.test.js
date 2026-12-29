@@ -26,4 +26,5 @@ test('pending IPO and closed entries are left out', () => {
 test('AMFI lines give NAV and date', () => {
   const t = '135762;INF846K01WO1;-;Fund;Direct Plan;Growth Option;31.4826;28-Dec-2026\r\n';
   assert.deepStrictEqual(L.parseNav(t, [135762]), { 135762: { price: 31.4826, date: '2026-12-28' } });
+  assert.strictEqual(L.parseNav(t, ['INF846K01WO1']).INF846K01WO1.price, 31.4826);
 });

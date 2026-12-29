@@ -33,7 +33,7 @@ svg{width:100%;height:auto}svg text{fill:var(--muted);font-size:11px}
   <label data-for="rd fd bond ppf other">Maturity date<input name="maturityDate" type="date"></label>
   <label data-for="rd fd bond">Maturity amount (₹)<input name="maturityAmount" type="number" step="any" min="0"></label>
   <label data-for="fd bond">Interest paid<select name="payout"><option value="maturity">At maturity</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="halfyearly">Half-yearly</option><option value="yearly">Yearly</option></select></label>
-  <label data-for="mf">AMFI scheme code<input name="amfiCode" inputmode="numeric" pattern="[0-9]*"></label>
+  <label data-for="mf">AMFI scheme code or ISIN<input name="amfiCode" pattern="[A-Z0-9]*"></label>
   <label data-for="stock">Ticker (e.g. NSE:INFY)<input name="ticker"></label>
   <label data-for="mf stock">Units / shares<input name="units" type="number" step="any" min="0"></label>
   <label class="wide">Notes<textarea name="notes" placeholder="Never passwords or account numbers"></textarea></label>

@@ -12,7 +12,7 @@ A Google Apps Script web app on top of a private Google Sheet.
 After changing code: Deploy > Manage deployments > edit > New version.
 
 ## Prices
-- Mutual funds: AMFI daily NAV. Needs `amfiCode` and `units`.
+- Mutual funds: AMFI daily NAV. Needs `amfiCode` (AMFI scheme code or ISIN) and `units`.
 - Stocks: Google Finance. Needs `ticker` (such as `NSE:INFY`) and `units`.
 - Without those, the typed current value is used.
 - Refreshed daily around 10 pm IST, or with "Update prices".
