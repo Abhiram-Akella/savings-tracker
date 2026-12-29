@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'">
+<title>Savings Tracker</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Savings Tracker</h1>
+  <nav>
+    <button data-tab="dashboard">Dashboard</button>
+    <button data-tab="holdings">Holdings</button>
+    <button data-tab="upcoming">Upcoming</button>
+    <button data-tab="data">Backup</button>
+  </nav>
+  <button id="add" class="primary">+ Add</button>
+</header>
+<main id="view"></main>
+
+<dialog id="dlg">
+  <form id="form">
+    <h2 id="dlgTitle">Add saving</h2>
+    <label class="wide">Name<input name="name" required maxlength="200" placeholder="e.g. SBI 1-year FD"></label>
+    <label>Type<select name="type"></select></label>
+    <label>Bank / broker / issuer<input name="institution" list="institutions" maxlength="200"></label>
+    <label>Whose<input name="owner" list="owners" maxlength="200" placeholder="e.g. Self, Mum"></label>
+    <label><span id="investedLabel">Amount invested (₹)</span><input name="invested" type="number" min="0" step="any" required></label>
+    <label data-for="stock mf gold pf other fd rd bond">Current value (₹)<input name="currentValue" type="number" min="0" step="any" placeholder="optional"></label>
+    <label data-for="fd rd bond pf account other">Interest rate (% a year)<input name="rate" type="number" min="0" step="any"></label>
+    <label data-for="fd rd bond pf other">Start date<input name="startDate" type="date"></label>
+    <label data-for="fd rd bond pf other">Maturity date<input name="maturityDate" type="date"></label>
+    <label data-for="fd rd bond pf other">Maturity amount (₹)<input name="maturityAmount" type="number" min="0" step="any" placeholder="auto for FD and bond"></label>
+    <label data-for="fd bond">Interest paid<select name="payout">
+      <option value="maturity">At maturity</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="halfyearly">Half-yearly</option><option value="yearly">Yearly</option></select></label>
+    <label class="wide">Notes<textarea name="notes" rows="2" maxlength="2000" placeholder="Nominee, where the papers are… (never passwords or PINs)"></textarea></label>
+    <label class="wide check"><input name="closed" type="checkbox"> Closed or money received (leave out of totals)</label>
+    <p id="formError" class="wide error" role="alert"></p>
+    <div class="wide actions">
+      <button type="button" id="del" class="danger">Delete</button><span></span>
+      <button type="button" id="cancel">Cancel</button><button class="primary">Save</button>
+    </div>
+  </form>
+  <datalist id="institutions"></datalist><datalist id="owners"></datalist>
+</dialog>
+<div id="tip" role="tooltip" hidden></div>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

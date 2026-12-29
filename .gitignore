@@ -1,0 +1,5 @@
+# Never commit real financial data
+savings-backup-*.json
+savings*.csv
+*.ics
+node_modules/
