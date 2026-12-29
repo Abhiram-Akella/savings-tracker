@@ -216,7 +216,7 @@
     pick(type);
     form.onclick = e => { if (e.target.dataset.pick) pick(e.target.dataset.pick); };
     $('#cancel').onclick = () => dlg.close();
-    if (old) $('#del').onclick = () => { if (confirm(`Delete "${old.name}" from the sheet?`)) write(() => Sheets.remove(old.id), () => { data.holdings = data.holdings.filter(h => h !== old); }); };
+    if (old) $('#del').onclick = () => { if (confirm(`Delete "${old.name}" from the sheet?`)) write('Deleting from your sheet…', () => Sheets.remove(old.id), () => { data.holdings = data.holdings.filter(h => h !== old); }); };
     form.onsubmit = e => {
       e.preventDefault();
       const h = { id: old?.id || '', type, closed: form.elements.closed.checked, notes: form.elements.notes.value };
@@ -228,7 +228,7 @@
       h.amfiCode = h.amfiCode.toUpperCase();
       if (!h.name) { $('#err').textContent = 'Enter a name.'; return; }
       if (h.startDate && h.maturityDate && h.maturityDate <= h.startDate) { $('#err').textContent = 'Maturity date must be after the start date.'; return; }
-      write(() => Sheets.save(h), () => {
+      write('Saving to your sheet…', () => Sheets.save(h), () => {
         const i = data.holdings.findIndex(x => x.id === h.id && h.id);
         if (i < 0) data.holdings.push({ price: '', priceDate: '', ...h, id: 'demo' + Date.now() }); else data.holdings[i] = { ...data.holdings[i], ...h };
       });
@@ -245,36 +245,53 @@
     $('#goalForm').onsubmit = e => {
       e.preventDefault();
       const f = e.target.elements, goal = Number(f.goal.value), goalDate = f.goalDate.value;
-      write(async () => { await Sheets.setSetting('goal', goal); await Sheets.setSetting('goalDate', goalDate); }, () => { data.settings = { goal, goalDate }; });
+      write('Saving your goal…', async () => { await Sheets.setSetting('goal', goal); await Sheets.setSetting('goalDate', goalDate); }, () => { data.settings = { goal, goalDate }; });
     };
     dlg.showModal();
+  }
+
+  /* Blocks the screen while the sheet is busy, so nothing is pressed twice. */
+  const overlay = $('#busy');
+  overlay.addEventListener('cancel', e => e.preventDefault());
+  function loading(text) {
+    $('#busyText').textContent = text;
+    if (!text) overlay.close(); else if (!overlay.open) overlay.showModal();
+  }
+  async function working(text, job) {
+    if (busy) return;
+    busy = true;
+    loading(text);
+    try { await job(); } catch (e) { loading(''); await fail(e); } finally { busy = false; loading(''); }
   }
 
   async function load() { data = await Sheets.load(conf().sheetId); demo = false; render(); }
 
   /* Sample mode changes memory only; otherwise the sheet is written and then re-read. */
-  async function write(toSheet, toDemo) {
-    if (busy) return;
-    busy = true;
-    try {
-      if (demo) { toDemo(); render(); } else { toast('Saving to your sheet…'); await toSheet(); await load(); toast('Saved'); }
+  function write(text, toSheet, toDemo) {
+    if (demo) { toDemo(); render(); dlg.close(); return; }
+    return working(text, async () => {
+      await toSheet();
+      /* Closed before re-reading, so a failed refresh cannot lead to saving twice. */
       dlg.close();
-    } catch (e) { await fail(e); } finally { busy = false; }
+      loading('Refreshing your figures…');
+      await load();
+      toast('Saved');
+    });
   }
   async function fail(e) {
+    if (dlg.open && $('#err')) $('#err').textContent = e.message;
     if (e.auth) {
       /* The open form stays, so nothing typed is lost. */
-      toast('Your session ended. Signing in again, then press Save once more.');
-      try { await Sheets.signIn(conf().clientId); toast('Signed in. Press Save again.'); } catch (x) { toast(x.message); }
+      toast('Your session ended. Signing in again…');
+      try { await Sheets.signIn(conf().clientId); toast(dlg.open ? 'Signed in. Press Save again.' : 'Signed in. Try again.'); } catch (x) { toast(x.message); }
     } else toast(e.message);
-    if (dlg.open && $('#err')) $('#err').textContent = e.message;
   }
 
   const actions = {
     add: () => openForm(), goal: openGoal,
     demo: () => { demo = true; data = Demo(); render(); },
     out: () => { if (!demo) Sheets.signOut(); demo = false; data = null; render(); },
-    reload: () => { if (!demo) load().then(() => toast('Up to date')).catch(fail); },
+    reload: () => { if (!demo) working('Reloading your sheet…', async () => { await load(); toast('Up to date'); }); },
     theme: () => { theme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); render(); },
     private: () => { store.set('private', !store.get('private')); render(); },
     customise: () => { customising = !customising; render(); },
@@ -311,7 +328,10 @@
     const sheetId = raw.match(/\/d\/([\w-]+)/)?.[1] || (/^[\w-]{20,}$/.test(raw) ? raw : '');
     if (!sheetId) return toast('Paste the full link of your Google Sheet.');
     store.set('clientId', clientId); store.set('sheetId', sheetId);
-    try { if (!Sheets.signedIn()) await Sheets.signIn(clientId); await load(); } catch (x) { Sheets.signOut(); toast(x.message); }
+    working(Sheets.signedIn() ? 'Opening your sheet…' : 'Waiting for Google sign-in…', async () => {
+      try { if (!Sheets.signedIn()) await Sheets.signIn(clientId); loading('Opening your sheet…'); await load(); }
+      catch (x) { Sheets.signOut(); throw new Error(x.message); }
+    });
   });
   document.addEventListener('pointermove', e => {
     const tip = $('#tip'), m = e.target.closest?.('[data-tip]');
@@ -323,5 +343,5 @@
   });
 
   render();
-  if (Sheets.signedIn() && conf().sheetId) load().catch(fail);
+  if (Sheets.signedIn() && conf().sheetId) working('Opening your sheet…', load);
 })();
