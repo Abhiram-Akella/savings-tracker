@@ -183,7 +183,7 @@
   const FIELDS = [
     ['name', 'Name', 'text', '*'], ['institution', 'Bank, broker or issuer', 'text', '*'],
     ['invested', 'Amount invested (₹)', 'number', 'fd bond mf stock ipo ppf epf gold other'],
-    ['monthly', 'Monthly instalment (₹)', 'number', 'rd'], ['payDay', 'Instalment day (1–31)', 'number', 'rd'],
+    ['monthly', 'Monthly instalment or SIP (₹)', 'number', 'rd mf'], ['payDay', 'Instalment day (1–31)', 'number', 'rd mf'],
     ['currentValue', 'Current value or balance (₹)', 'number', 'account mf stock ppf epf gold other'],
     ['rate', 'Interest rate (% a year)', 'number', 'rd fd bond ppf epf other'],
     ['startDate', 'Start date', 'date', 'rd fd bond mf ipo other'], ['maturityDate', 'Maturity date', 'date', 'rd fd bond ppf other'],

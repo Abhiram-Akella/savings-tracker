@@ -2,8 +2,8 @@
 window.Sheets = (function () {
   'use strict';
   const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
-  const COLS = ['id', 'type', 'name', 'startDate', 'maturityDate', 'payDay', 'monthly', 'invested', 'rate', 'maturityAmount', 'payout', 'currentValue', 'amfiCode', 'ticker', 'units', 'price', 'priceDate', 'closed', 'notes', 'institution'];
-  const DATES = ['startDate', 'maturityDate', 'priceDate'];
+  const COLS = ['id', 'type', 'name', 'startDate', 'maturityDate', 'payDay', 'monthly', 'invested', 'rate', 'maturityAmount', 'payout', 'currentValue', 'amfiCode', 'ticker', 'units', 'price', 'priceDate', 'closed', 'notes', 'institution', 'sipLast'];
+  const DATES = ['startDate', 'maturityDate', 'priceDate', 'sipLast'];
   const NUMBERS = ['payDay', 'monthly', 'invested', 'rate', 'maturityAmount', 'currentValue', 'units', 'price'];
   let token = null, sheetId = '';
   try { const t = JSON.parse(sessionStorage.getItem('st-token')); if (t && t.until > Date.now()) token = t; } catch (e) { /* no saved session */ }

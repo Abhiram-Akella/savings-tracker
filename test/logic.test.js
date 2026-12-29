@@ -32,3 +32,11 @@ test('website and Apps Script share the same calculations', () => {
   const fs = require('node:fs');
   assert.strictEqual(fs.readFileSync(__dirname + '/../docs/logic.js', 'utf8'), fs.readFileSync(__dirname + '/../apps-script/Logic.js', 'utf8'));
 });
+test('SIP adds each instalment once, after its NAV arrives', () => {
+  const f = { type: 'mf', monthly: 4000, payDay: 5, invested: 1000, units: 10, amfiCode: '1', price: 100, priceDate: '2027-01-04', sipLast: '2026-12-29' };
+  assert.strictEqual(L.sip(f, '2027-01-05'), null);
+  const c = L.sip({ ...f, priceDate: '2027-01-05' }, '2027-01-06');
+  assert.deepStrictEqual(c, { sipLast: '2027-01-05', invested: 5000, units: 49.998 });
+  assert.strictEqual(L.sip({ ...f, ...c }, '2027-01-07'), null);
+  assert.deepStrictEqual(L.sip({ ...f, sipLast: '' }, '2027-01-06'), { sipLast: '2027-01-06' });
+});

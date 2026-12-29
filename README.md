@@ -27,6 +27,10 @@ After changing code: Deploy > Manage deployments > edit > New version.
 - Without those, the typed current value is used.
 - Refreshed daily around 10 pm IST, or with "Update prices".
 
+## Monthly instalments
+- Recurring deposits add each instalment on their own.
+- Mutual fund SIPs: set the monthly amount and day. The nightly job adds the amount, and units at the NAV it then has. Correct them against your statement now and then; skipped or failed payments are not detected.
+
 ## Estimates
 RD and cumulative deposit values are estimates. Interest is before tax.
 

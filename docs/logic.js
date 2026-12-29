@@ -49,6 +49,24 @@ var Logic = (function () {
     return c !== null ? c : p || 0;
   }
 
+  /* One monthly SIP instalment that is due, as the fields to change; null if none. */
+  function sip(h, on) {
+    var amount = num(h.monthly), day = num(h.payDay);
+    if (h.type !== 'mf' || h.closed || !(amount > 0) || !(day >= 1 && day <= 31)) return null;
+    /* First sight: the figures entered already include past instalments. */
+    if (!parse(h.sipLast)) return { sipLast: on };
+    var due = addMonths(h.sipLast, 0, day);
+    if (due <= h.sipLast) due = addMonths(h.sipLast, 1, day);
+    if (due > on) return null;
+    var units = num(h.units), change = { sipLast: due, invested: (num(h.invested) || 0) + amount };
+    if (units !== null && h.amfiCode) {
+      /* Wait for a NAV dated on or after the instalment. 0.005% stamp duty buys no units. */
+      if (!(num(h.price) > 0) || !(h.priceDate >= due)) return null;
+      change.units = Math.round((units + amount * 0.99995 / num(h.price)) * 1000) / 1000;
+    } else change.currentValue = (num(h.currentValue) || num(h.invested) || 0) + amount;
+    return change;
+  }
+
   /* With periodic interest, only the principal comes back at maturity. */
   function maturityAmount(h) {
     if ((h.type === 'bond' || h.type === 'fd') && STEP[h.payout]) return num(h.invested) || 0;
@@ -106,6 +124,6 @@ var Logic = (function () {
     return out;
   }
 
-  return { TYPES: TYPES, STEP: STEP, parse: parse, days: days, addMonths: addMonths, invested: invested, value: value, maturityAmount: maturityAmount, events: events, summary: summary, parseNav: parseNav };
+  return { TYPES: TYPES, STEP: STEP, parse: parse, days: days, addMonths: addMonths, invested: invested, value: value, sip: sip, maturityAmount: maturityAmount, events: events, summary: summary, parseNav: parseNav };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;

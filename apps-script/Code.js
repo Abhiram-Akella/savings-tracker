@@ -1,5 +1,5 @@
-var COLS = ['id', 'type', 'name', 'startDate', 'maturityDate', 'payDay', 'monthly', 'invested', 'rate', 'maturityAmount', 'payout', 'currentValue', 'amfiCode', 'ticker', 'units', 'price', 'priceDate', 'closed', 'notes'];
-var TEXT = ['id', 'type', 'name', 'startDate', 'maturityDate', 'payout', 'amfiCode', 'ticker', 'priceDate', 'notes'];
+var COLS = ['id', 'type', 'name', 'startDate', 'maturityDate', 'payDay', 'monthly', 'invested', 'rate', 'maturityAmount', 'payout', 'currentValue', 'amfiCode', 'ticker', 'units', 'price', 'priceDate', 'closed', 'notes', 'institution', 'sipLast'];
+var TEXT = ['id', 'type', 'name', 'startDate', 'maturityDate', 'payout', 'amfiCode', 'ticker', 'priceDate', 'notes', 'institution', 'sipLast'];
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index').setTitle('Savings Tracker')
@@ -8,6 +8,7 @@ function doGet() {
 
 /* Run once from the editor. */
 function setup() {
+  ensureColumns_();
   var sheet = holdingsSheet_();
   var head = sheet.getRange(1, 1, 1, COLS.length).getValues()[0];
   if (head.join() !== COLS.join()) throw new Error('The first row of the first tab must be: ' + COLS.join(','));
@@ -20,6 +21,30 @@ function today_() { return Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyy
 function book_() { return SpreadsheetApp.getActiveSpreadsheet(); }
 function holdingsSheet_() { return book_().getSheets()[0]; }
 function tab_(name) { return book_().getSheetByName(name) || book_().insertSheet(name, book_().getSheets().length); }
+
+/* Adds headers for columns introduced after the sheet was made. */
+function ensureColumns_() {
+  var sheet = holdingsSheet_();
+  if (sheet.getMaxColumns() < COLS.length) sheet.insertColumnsAfter(sheet.getMaxColumns(), COLS.length - sheet.getMaxColumns());
+  var head = sheet.getRange(1, 1, 1, COLS.length).getValues()[0];
+  COLS.forEach(function (c, j) {
+    if (head[j] === '') sheet.getRange(1, j + 1).setValue(c);
+    else if (head[j] !== c) throw new Error('Column ' + (j + 1) + ' of the first tab should be ' + c + ', not ' + head[j]);
+  });
+}
+
+function applySips_(on) {
+  read_().forEach(function (h) {
+    for (var i = 0; i < 24; i++) {
+      var change = Logic.sip(h, on);
+      if (!change) break;
+      Object.keys(change).forEach(function (k) {
+        h[k] = change[k];
+        holdingsSheet_().getRange(h.row, COLS.indexOf(k) + 1).setValue(change[k]);
+      });
+    }
+  });
+}
 
 function read_() {
   var rows = holdingsSheet_().getDataRange().getValues();
@@ -110,11 +135,16 @@ function refreshStocks_(list) {
 }
 
 function dailyRefresh() {
+  ensureColumns_();
   var list = read_(), errors = [];
   [refreshFunds_, refreshStocks_].forEach(function (f) {
     try { f(list); } catch (e) { errors.push(e.message); }
   });
-  var on = today_(), sheet = tab_('History'), last = sheet.getLastRow();
+  var on = today_();
+  var lock = LockService.getDocumentLock();
+  lock.waitLock(20000);
+  try { applySips_(on); } finally { lock.releaseLock(); }
+  var sheet = tab_('History'), last = sheet.getLastRow();
   var lastDate = last ? sheet.getRange(last, 1).getDisplayValue() : '';
   sheet.getRange(lastDate === on ? last : last + 1, 1, 1, 2).setNumberFormats([['@', '0']]).setValues([[on, Logic.summary(read_(), on).total]]);
   if (errors.length) throw new Error('Price refresh failed: ' + errors.join('; '));
