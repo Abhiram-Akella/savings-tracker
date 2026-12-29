@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html><head><base target="_top"><meta charset="utf-8">
+<style>
+:root{--bg:#f4f4f1;--card:#fcfcfb;--ink:#0b0b0b;--muted:#62615c;--line:#e2e1dc;--series:#2a78d6;--crit:#b42c2c;--warn:#8a5a00;--good:#006300;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#111110;--card:#1a1a19;--ink:#fff;--muted:#b4b3ab;--line:#33332f;--series:#3987e5;--crit:#f07878;--warn:#e8b04a;--good:#4cc24c}}
+*{box-sizing:border-box}body{margin:0 auto;max-width:1100px;padding:14px;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+h1{font-size:18px}h2{font-size:15px;margin:0 0 10px}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 12px;min-width:0}
+button{cursor:pointer}.primary{background:#1f5fae;color:#fff}
+header{display:flex;gap:8px;align-items:center;flex-wrap:wrap}header h1{flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;overflow-x:auto}
+.tiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.tiles b{display:block;font-size:26px}
+small,.muted{color:var(--muted)}.good{color:var(--good)}.bad{color:var(--crit)}.soon{color:var(--warn)}
+.bar{display:grid;grid-template-columns:minmax(100px,35%) 1fr auto;gap:10px;align-items:center}.bar i{display:block;height:12px;background:var(--series);border-radius:0 4px 4px 0}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px;border-bottom:1px solid var(--line);white-space:nowrap}.r{text-align:right}
+dialog{width:min(560px,94vw);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px}
+form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}label{display:flex;flex-direction:column;font-size:13px}label[hidden]{display:none}.wide{grid-column:1/-1}
+svg{width:100%;height:auto}svg text{fill:var(--muted);font-size:11px}
+</style></head>
+<body>
+<header><h1>Savings Tracker</h1><button id="refresh">Update prices</button><button id="add" class="primary">+ Add</button></header>
+<div id="status" role="status" class="muted">Loading…</div>
+<main id="view"></main>
+<dialog id="dlg"><form id="form">
+  <label class="wide">Name<input name="name" required></label>
+  <label>Type<select name="type"></select></label>
+  <label data-for="fd bond mf stock ipo ppf epf gold other">Amount invested (₹)<input name="invested" type="number" step="any" min="0"></label>
+  <label data-for="rd">Monthly instalment (₹)<input name="monthly" type="number" step="any" min="0"></label>
+  <label data-for="rd">Instalment day of month<input name="payDay" type="number" min="1" max="31"></label>
+  <label data-for="account mf stock ppf epf gold other">Current value / balance (₹)<input name="currentValue" type="number" step="any" min="0"></label>
+  <label data-for="rd fd bond ppf other">Interest rate (%)<input name="rate" type="number" step="any" min="0"></label>
+  <label data-for="rd fd bond ipo other">Start date<input name="startDate" type="date"></label>
+  <label data-for="rd fd bond ppf other">Maturity date<input name="maturityDate" type="date"></label>
+  <label data-for="rd fd bond">Maturity amount (₹)<input name="maturityAmount" type="number" step="any" min="0"></label>
+  <label data-for="fd bond">Interest paid<select name="payout"><option value="maturity">At maturity</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="halfyearly">Half-yearly</option><option value="yearly">Yearly</option></select></label>
+  <label data-for="mf">AMFI scheme code<input name="amfiCode" inputmode="numeric" pattern="[0-9]*"></label>
+  <label data-for="stock">Ticker (e.g. NSE:INFY)<input name="ticker"></label>
+  <label data-for="mf stock">Units / shares<input name="units" type="number" step="any" min="0"></label>
+  <label class="wide">Notes<textarea name="notes" placeholder="Never passwords or account numbers"></textarea></label>
+  <label class="wide"><span><input type="checkbox" name="closed"> Closed (leave out of totals)</span></label>
+  <div class="wide"><button class="primary">Save</button> <button type="button" id="cancel">Cancel</button> <button type="button" id="del" class="bad">Delete</button></div>
+</form></dialog>
+<script>
+var data, editing;
+var $ = function (s) { return document.querySelector(s); }, form = $('#form');
+var inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+var money = function (v) { return v === null || v === '' ? '—' : inr.format(v); };
+var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+var date = function (s) { return s ? new Date(s + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—'; };
+
+function call(name, arg) {
+  $('#status').textContent = 'Working…';
+  var run = google.script.run.withSuccessHandler(function (d) { data = d; $('#status').textContent = ''; $('#dlg').close(); render(); })
+    .withFailureHandler(function (e) { $('#status').textContent = e.message; alert(e.message); });
+  run[name](arg);
+}
+
+function chart() {
+  var h = data.history;
+  if (h.length < 2) return '<p class="muted">Appears after two days of history.</p>';
+  var max = Math.max.apply(null, h.map(function (p) { return p.value; })) || 1;
+  var pts = h.map(function (p, i) { return [8 + i / (h.length - 1) * 624, 150 - p.value / max * 125]; });
+  return '<svg viewBox="0 0 640 175"><polyline fill="none" stroke="var(--series)" stroke-width="2" points="' + pts.join(' ') + '"/>' +
+    h.map(function (p, i) { return '<circle cx="' + pts[i][0] + '" cy="' + pts[i][1] + '" r="4" fill="var(--series)"><title>' + date(p.date) + ': ' + money(p.value) + '</title></circle>'; }).join('') +
+    '<text x="8" y="12">' + money(max) + '</text><text x="8" y="170">' + date(h[0].date) + '</text><text x="632" y="170" text-anchor="end">' + date(h[h.length - 1].date) + '</text></svg>';
+}
+
+function render() {
+  var s = data.summary, top = s.byType.length ? s.byType[0].value : 1;
+  var soon = data.events.filter(function (e) { return e.days <= 30; }).reduce(function (a, e) { return a + e.amount; }, 0);
+  var tile = function (label, v, cls) { return '<div class="card"><small>' + label + '</small><b class="' + (cls || '') + '">' + v + '</b></div>'; };
+  $('#view').innerHTML = '<div class="tiles">' + tile('Total savings', money(s.total)) +
+    tile('Gain' + (s.gainPct === null ? '' : ' (' + s.gainPct.toFixed(1) + '%)'), (s.gain < 0 ? '▼ ' : '▲ ') + money(Math.abs(s.gain)), s.gain < 0 ? 'bad' : 'good') +
+    tile('Coming in, next 30 days', money(soon)) + '</div>' +
+    '<div class="card"><h2>Maturities and interest, next 12 months</h2><table><tr><th>Date</th><th>What</th><th>When</th><th class="r">Amount</th></tr>' +
+    (data.events.map(function (e) {
+      return '<tr><td>' + date(e.date) + '</td><td>' + esc(e.name) + ' <small>' + e.kind + '</small></td><td class="' + (e.days < 0 ? 'bad' : e.days <= 30 ? 'soon' : '') + '">' +
+        (e.days < 0 ? '⚠ ' + -e.days + ' days ago' : 'in ' + e.days + ' days') + '</td><td class="r">' + money(e.amount) + '</td></tr>';
+    }).join('') || '<tr><td colspan="4">Nothing due.</td></tr>') + '</table></div>' +
+    '<div class="card"><h2>By type</h2>' + s.byType.map(function (r) {
+      return '<div class="bar"><span>' + esc(r.label) + '</span><span><i style="width:' + r.value / top * 100 + '%"></i></span><span>' + money(r.value) + '</span></div>';
+    }).join('') + '</div><div class="card"><h2>Total over time</h2>' + chart() + '</div>' +
+    '<div class="card"><h2>All holdings</h2><table><tr><th>Name</th><th>Type</th><th class="r">Invested</th><th class="r">Value now</th><th>Matures</th><th>Price date</th></tr>' +
+    data.holdings.map(function (h) {
+      return '<tr class="' + (h.closed ? 'muted' : '') + '"><td><a href="#" data-id="' + esc(h.id) + '">' + esc(h.name) + '</a>' + (h.closed ? ' (closed)' : '') + '</td><td>' + esc(data.types[h.type] || h.type) +
+        '</td><td class="r">' + money(h.investedNow) + '</td><td class="r">' + money(h.valueNow) + '</td><td>' + date(h.maturityDate) + '</td><td>' + date(h.priceDate) + '</td></tr>';
+    }).join('') + '</table></div>';
+}
+
+function fields() {
+  form.querySelectorAll('[data-for]').forEach(function (l) { l.hidden = l.dataset.for.split(' ').indexOf(form.elements.type.value) < 0; });
+}
+function openForm(h) {
+  if (!data) return;
+  editing = h || null;
+  form.reset();
+  form.elements.type.innerHTML = Object.keys(data.types).map(function (k) { return '<option value="' + k + '">' + data.types[k] + '</option>'; }).join('');
+  if (h) Array.prototype.forEach.call(form.elements, function (el) {
+    if (!el.name) return;
+    if (el.type === 'checkbox') el.checked = h[el.name]; else el.value = h[el.name] ?? (el.name === 'payout' ? 'maturity' : '');
+  });
+  $('#del').hidden = !h;
+  fields();
+  $('#dlg').showModal();
+}
+form.addEventListener('submit', function (ev) {
+  ev.preventDefault();
+  var h = { id: editing ? editing.id : '' };
+  Array.prototype.forEach.call(form.elements, function (el) {
+    if (!el.name) return;
+    var hidden = el.closest('[data-for]') && el.closest('[data-for]').hidden;
+    h[el.name] = el.type === 'checkbox' ? el.checked : hidden ? '' : el.value;
+  });
+  call('saveHolding', h);
+});
+form.elements.type.addEventListener('change', fields);
+$('#add').onclick = function () { openForm(); };
+$('#cancel').onclick = function () { $('#dlg').close(); };
+$('#del').onclick = function () { if (confirm('Delete "' + editing.name + '"?')) call('deleteHolding', editing.id); };
+$('#refresh').onclick = function () { call('refreshNow'); };
+$('#view').onclick = function (ev) {
+  var a = ev.target.closest('[data-id]');
+  if (!a) return;
+  ev.preventDefault();
+  openForm(data.holdings.filter(function (h) { return h.id === a.dataset.id; })[0]);
+};
+call('getData');
+</script></body></html>

@@ -1,0 +1,110 @@
+/* Pure calculations, shared by Apps Script and the Node tests. */
+var Logic = (function () {
+  var TYPES = { account: 'Bank balance', rd: 'Recurring deposit', fd: 'Fixed deposit', bond: 'Bond', mf: 'Mutual fund', stock: 'Stock', ipo: 'IPO (pending)', ppf: 'PPF', epf: 'EPF', gold: 'Gold', other: 'Other' };
+  var STEP = { maturity: 0, monthly: 1, quarterly: 3, halfyearly: 6, yearly: 12 };
+  var DAY = 86400000;
+  function parse(s) { var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ''); return m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3])) : null; }
+  function iso(d) { return d.toISOString().slice(0, 10); }
+  function days(a, b) { return Math.round((parse(b) - parse(a)) / DAY); }
+  function addMonths(s, n, day) {
+    var d = parse(s), first = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1));
+    var last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+    first.setUTCDate(Math.min(day || d.getUTCDate(), last));
+    return iso(first);
+  }
+  function num(v) { return v === '' || v === null || v === undefined || !isFinite(v) ? null : Number(v); }
+
+  /* RD instalment dates up to `on`: first on the start date, later ones on payDay of each month. */
+  function instalments(h, on) {
+    var out = [];
+    if (!parse(h.startDate)) return out;
+    var months = parse(h.maturityDate) ? (parse(h.maturityDate).getUTCFullYear() - parse(h.startDate).getUTCFullYear()) * 12 + parse(h.maturityDate).getUTCMonth() - parse(h.startDate).getUTCMonth() : 600;
+    for (var i = 0; i < months; i++) {
+      var date = i === 0 ? h.startDate : addMonths(h.startDate, i, num(h.payDay));
+      if (date > on) break;
+      out.push(date);
+    }
+    return out;
+  }
+
+  function invested(h, on) {
+    if (h.type === 'rd' && num(h.monthly) !== null) return instalments(h, on).length * num(h.monthly);
+    return num(h.invested);
+  }
+
+  function value(h, on) {
+    var p = num(h.invested), r = num(h.rate), m = num(h.maturityAmount);
+    var end = parse(h.maturityDate) && h.maturityDate < on ? h.maturityDate : on;
+    if (h.type === 'rd' && num(h.monthly) !== null) {
+      return Math.round(instalments(h, end).reduce(function (sum, d) {
+        return sum + num(h.monthly) * Math.pow(1 + (r || 0) / 400, 4 * days(d, end) / 365);
+      }, 0));
+    }
+    if ((h.type === 'mf' || h.type === 'stock') && num(h.units) !== null && num(h.price) !== null) return Math.round(num(h.units) * num(h.price));
+    if ((h.type === 'fd' || h.type === 'bond') && (h.payout || 'maturity') === 'maturity' && p !== null && parse(h.startDate) && end > h.startDate) {
+      if (m !== null && parse(h.maturityDate) && p > 0) return Math.round(p * Math.pow(m / p, days(h.startDate, end) / days(h.startDate, h.maturityDate)));
+      if (r !== null) return Math.round(p * Math.pow(1 + r / 400, 4 * days(h.startDate, end) / 365));
+    }
+    var c = num(h.currentValue);
+    return c !== null ? c : p || 0;
+  }
+
+  /* With periodic interest, only the principal comes back at maturity. */
+  function maturityAmount(h) {
+    if ((h.type === 'bond' || h.type === 'fd') && STEP[h.payout]) return num(h.invested) || 0;
+    var m = num(h.maturityAmount);
+    if (m !== null) return m;
+    return value(h, h.maturityDate);
+  }
+
+  function counted(h) { return !h.closed && h.type !== 'ipo'; }
+
+  function events(list, on, horizon) {
+    var out = [];
+    list.filter(counted).forEach(function (h) {
+      if (!parse(h.maturityDate)) return;
+      var left = days(on, h.maturityDate);
+      if (left <= horizon) out.push({ id: h.id, name: h.name, kind: 'maturity', date: h.maturityDate, days: left, amount: maturityAmount(h) });
+      var step = STEP[h.payout], p = num(h.invested), r = num(h.rate);
+      if (!step || p === null || r === null) return;
+      for (var i = 0; i < 600; i++) {
+        var date = addMonths(h.maturityDate, -i * step), d = days(on, date);
+        if (d < 0 || (parse(h.startDate) && date <= h.startDate)) break;
+        if (d <= horizon) out.push({ id: h.id, name: h.name, kind: 'interest', date: date, days: d, amount: Math.round(p * r * step / 1200) });
+      }
+    });
+    return out.sort(function (a, b) { return a.date.localeCompare(b.date); });
+  }
+
+  function summary(list, on) {
+    var total = 0, base = 0, baseValue = 0, byType = {};
+    list.filter(counted).forEach(function (h) {
+      var v = value(h, on), p = invested(h, on);
+      total += v;
+      byType[TYPES[h.type] || 'Other'] = (byType[TYPES[h.type] || 'Other'] || 0) + v;
+      if (h.type !== 'account' && p !== null) { base += p; baseValue += v; }
+    });
+    return {
+      total: total, gain: baseValue - base, gainPct: base ? (baseValue - base) / base * 100 : null,
+      byType: Object.keys(byType).map(function (k) { return { label: k, value: byType[k] }; }).sort(function (a, b) { return b.value - a.value; })
+    };
+  }
+
+  /* AMFI NAVAll.txt: code first, NAV and date (28-Dec-2026) last, separated by ';'. */
+  function parseNav(text, codes) {
+    var want = {}, out = {}, months = 'JanFebMarAprMayJunJulAugSepOctNovDec';
+    codes.forEach(function (c) { want[String(c)] = true; });
+    text.split('\n').forEach(function (line) {
+      var f = line.trim().split(';');
+      if (f.length < 6 || !want[f[0]]) return;
+      var nav = Number(f[f.length - 2]), m = /^(\d\d)-(\w{3})-(\d{4})$/.exec(f[f.length - 1]);
+      if (!(nav > 0) || !m) return;
+      var month = months.indexOf(m[2]) / 3 + 1;
+      out[f[0]] = { price: nav, date: m[3] + '-' + ('0' + month).slice(-2) + '-' + m[1] };
+    });
+    return out;
+  }
+
+  return { TYPES: TYPES, STEP: STEP, parse: parse, days: days, addMonths: addMonths, invested: invested, value: value, maturityAmount: maturityAmount, events: events, summary: summary, parseNav: parseNav };
+})();
+if (typeof module !== 'undefined') module.exports = Logic;

@@ -1,25 +1,27 @@
 # Savings Tracker
 
-One place for bank balances, deposits, bonds, stocks, mutual funds and other savings.
+A Google Apps Script web app on top of a private Google Sheet.
 
-## Run it
-Download the repository and open `index.html` in a browser. No install, build step or server.
+## Set up (once)
+1. Open the tracker Google Sheet. Its first tab holds one saving per row; keep the header row.
+2. Extensions > Apps Script. In Project Settings, turn on "Show appsscript.json".
+3. Copy the files from `apps-script/` in: `Code.js` to `Code.gs`, `Logic.js` to `Logic.gs`, `Index.html`, `appsscript.json`.
+4. Choose the `setup` function, Run, and approve access.
+5. Deploy > New deployment > Web app. Execute as **Me**, access **Only myself**.
 
-## What it does
-- **Dashboard:** total savings, gain, money coming in, split by type / institution / person, trend over time
-- **Holdings:** add, edit, close and filter entries
-- **Upcoming:** maturities and interest dates for 12 months, with calendar reminders (`.ics`)
-- **Backup:** download and restore JSON, export CSV
+After changing code: Deploy > Manage deployments > edit > New version.
 
-## Your data
-Data is stored only in the browser you use (localStorage). It does not sync between devices.
-Move it with Backup > Download, then Restore on the other device.
-Never commit backup files to this repository.
+## Prices
+- Mutual funds: AMFI daily NAV. Needs `amfiCode` and `units`.
+- Stocks: Google Finance. Needs `ticker` (such as `NSE:INFY`) and `units`.
+- Without those, the typed current value is used.
+- Refreshed daily around 10 pm IST, or with "Update prices".
 
-## How values are worked out
-- Stocks, funds, gold and balances are entered by hand; there is no live price feed.
-- A fixed deposit paying at maturity is estimated with quarterly compounding, unless you enter the value.
-- Interest dates are counted back from the maturity date; amounts are before tax.
+## Estimates
+RD and cumulative deposit values are estimates. Interest is before tax.
+
+## Rule
+Real figures stay in Drive. Never commit them here.
 
 ## Tests
 `node --test`

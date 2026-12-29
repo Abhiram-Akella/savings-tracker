@@ -1,38 +1,29 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const L = require('../logic.js');
+const L = require('../apps-script/Logic.js');
 
-const fd = { id: 'a', name: 'FD', type: 'fd', invested: 100000, rate: 7, startDate: '2026-01-01', maturityDate: '2027-01-01' };
-const bond = { id: 'b', name: 'Bond', type: 'bond', invested: 100000, rate: 8, payout: 'halfyearly', startDate: '2025-03-31', maturityDate: '2027-03-31' };
+const rd = { type: 'rd', name: 'RD', monthly: 1000, payDay: 5, rate: 6, startDate: '2026-01-20', maturityDate: '2027-01-20', payout: 'maturity' };
+const bond = { type: 'bond', name: 'B', invested: 100000, rate: 10, payout: 'quarterly', maturityAmount: 110000, startDate: '2026-12-17', maturityDate: '2027-12-24' };
 
-test('cumulative FD compounds quarterly', () => {
-  assert.strictEqual(L.maturityAmount(fd), 107186);
-  assert.strictEqual(L.currentValue(fd, '2030-01-01'), 107186);
+test('RD counts only instalments already paid', () => {
+  assert.strictEqual(L.invested(rd, '2026-03-04'), 2000);
+  assert.strictEqual(L.invested(rd, '2030-01-01'), 12000);
+  assert.ok(L.value(rd, '2027-01-20') > 12000);
 });
-test('month arithmetic clamps to month end', () => {
-  assert.strictEqual(L.addMonths('2028-03-31', -1), '2028-02-29');
+test('payout bond returns principal plus interest dates', () => {
+  const e = L.events([bond], '2026-12-29', 400);
+  assert.strictEqual(e.filter(x => x.kind === 'interest').length, 4);
+  assert.strictEqual(e.find(x => x.kind === 'maturity').amount, 100000);
 });
-test('bond coupons and maturity', () => {
-  const e = L.events([bond], '2026-12-29', 365);
-  assert.deepStrictEqual(e.map(x => [x.kind, x.date, x.amount]), [
-    ['maturity', '2027-03-31', 100000], ['payout', '2027-03-31', 4000]]);
+test('cumulative bond grows to its maturity amount', () => {
+  const b = { ...bond, payout: 'maturity' };
+  assert.strictEqual(L.value(b, '2028-01-01'), 110000);
 });
-test('overdue maturity stays until closed', () => {
-  assert.ok(L.events([fd], '2027-02-01')[0].days < 0);
-  assert.strictEqual(L.events([{ ...fd, closed: true }], '2027-02-01').length, 0);
+test('pending IPO and closed entries are left out', () => {
+  const s = L.summary([{ type: 'ipo', invested: 5 }, { type: 'mf', invested: 5, closed: true }, { type: 'account', currentValue: 7 }], '2026-12-29');
+  assert.deepStrictEqual([s.total, s.gain], [7, 0]);
 });
-test('gain ignores bank balances', () => {
-  const t = L.totals([{ type: 'account', invested: 500 }, { type: 'mf', invested: 100, currentValue: 120 }], '2026-12-29');
-  assert.deepStrictEqual([t.value, t.gain, t.gainPct], [620, 20, 20]);
-});
-test('import rejects junk and cleans fields', () => {
-  assert.throws(() => L.cleanData({}));
-  const d = L.cleanData({ holdings: [{ name: 'x', type: 'constructor', id: '"><img>' }] });
-  assert.strictEqual(d.holdings[0].type, 'other');
-  assert.match(d.holdings[0].id, /^imp-/);
-});
-test('exports escape special text', () => {
-  const h = { ...fd, name: '=1+1, x' };
-  assert.match(L.toCSV([h], '2026-12-29'), /"'=1\+1, x"/);
-  assert.match(L.toICS(L.events([h], '2026-12-29')), /SUMMARY:=1\+1\\, x matures/);
+test('AMFI lines give NAV and date', () => {
+  const t = '135762;INF846K01WO1;-;Fund;Direct Plan;Growth Option;31.4826;28-Dec-2026\r\n';
+  assert.deepStrictEqual(L.parseNav(t, [135762]), { 135762: { price: 31.4826, date: '2026-12-28' } });
 });
