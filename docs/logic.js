@@ -28,11 +28,13 @@ var Logic = (function () {
   }
 
   function invested(h, on) {
+    if (h.closed && parse(h.closedOn)) on = h.closedOn;
     if (h.type === 'rd' && num(h.monthly) !== null) return instalments(h, on).length * num(h.monthly);
     return num(h.invested);
   }
 
   function value(h, on) {
+    if (h.closed && num(h.received) !== null) return num(h.received);
     var p = num(h.invested), r = num(h.rate), m = num(h.maturityAmount);
     var end = parse(h.maturityDate) && h.maturityDate < on ? h.maturityDate : on;
     if (h.type === 'rd' && num(h.monthly) !== null) {
@@ -94,6 +96,50 @@ var Logic = (function () {
     return out.sort(function (a, b) { return a.date.localeCompare(b.date); });
   }
 
+  function gainGroup(h) {
+    if (h.fromIpo === true || String(h.fromIpo).toLowerCase() === 'true') return 'IPOs';
+    return { stock: 'Stocks', ipo: 'IPOs', mf: 'Mutual funds', bond: 'Bonds', fd: 'Deposits', rd: 'Deposits' }[h.type] || 'Other';
+  }
+
+  /* Indian financial year, April to March. */
+  function financialYear(date) {
+    if (!parse(date)) return 'Date not set';
+    var y = +date.slice(0, 4) - (+date.slice(5, 7) < 4 ? 1 : 0);
+    return 'FY ' + y + '-' + String(y + 1).slice(2);
+  }
+
+  /* Closed entries with both amounts. Older ones may only have the final figure in currentValue. */
+  function gains(list, on) {
+    return list.filter(function (h) { return h.closed; }).map(function (h) {
+      var put = invested(h, on), got = num(h.received) !== null ? num(h.received) : num(h.currentValue);
+      if (!(put > 0) || got === null) return null;
+      var held = parse(h.startDate) && parse(h.closedOn) ? days(h.startDate, h.closedOn) : null;
+      /* A yearly rate is only meaningful for one lump sum held a year or more. */
+      var yearly = held >= 365 && !(num(h.monthly) > 0) && got > 0 ? (Math.pow(got / put, 365 / held) - 1) * 100 : null;
+      return { id: h.id, name: h.name, group: gainGroup(h), closedOn: h.closedOn || '', year: financialYear(h.closedOn), invested: put, received: got, gain: got - put, pct: (got - put) / put * 100, days: held, yearly: yearly };
+    }).filter(Boolean).sort(function (a, b) { return b.closedOn.localeCompare(a.closedOn); });
+  }
+
+  /* What to expect back on closing at maturity, including interest already paid out. */
+  function expectedReceipt(h, on) {
+    if (!parse(h.maturityDate) || h.maturityDate > on) return value(h, on);
+    var total = maturityAmount(h);
+    if (STEP[h.payout] && num(h.rate) !== null && parse(h.startDate)) total += (num(h.invested) || 0) * num(h.rate) / 100 * days(h.startDate, h.maturityDate) / 365;
+    return Math.round(total);
+  }
+
+  /* Divides a holding when part is sold. `part` is units if the holding has them, else invested rupees. */
+  function split(h, part, date, received) {
+    var units = num(h.units), whole = units !== null ? units : num(h.invested);
+    if (!(part > 0) || !(part < whole)) throw new Error('The part sold must be more than zero and less than the whole.');
+    var share = part / whole, two = function (v, f) { return num(v) === null ? '' : Math.round(num(v) * f * 1000) / 1000; };
+    var piece = function (f) { return { units: two(h.units, f), invested: two(h.invested, f), currentValue: two(h.currentValue, f) }; };
+    return {
+      sold: Object.assign({}, h, piece(share), { closed: true, closedOn: date, received: received, monthly: '', payDay: '' }),
+      rest: Object.assign({}, h, piece(1 - share))
+    };
+  }
+
   function summary(list, on) {
     var total = 0, base = 0, baseValue = 0, byType = {};
     list.filter(counted).forEach(function (h) {
@@ -124,6 +170,6 @@ var Logic = (function () {
     return out;
   }
 
-  return { TYPES: TYPES, STEP: STEP, parse: parse, days: days, addMonths: addMonths, invested: invested, value: value, sip: sip, maturityAmount: maturityAmount, events: events, summary: summary, parseNav: parseNav };
+  return { TYPES: TYPES, STEP: STEP, parse: parse, days: days, addMonths: addMonths, invested: invested, value: value, sip: sip, gains: gains, expectedReceipt: expectedReceipt, split: split, maturityAmount: maturityAmount, events: events, summary: summary, parseNav: parseNav };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;

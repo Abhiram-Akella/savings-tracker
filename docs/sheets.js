@@ -2,9 +2,9 @@
 window.Sheets = (function () {
   'use strict';
   const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
-  const COLS = ['id', 'type', 'name', 'startDate', 'maturityDate', 'payDay', 'monthly', 'invested', 'rate', 'maturityAmount', 'payout', 'currentValue', 'amfiCode', 'ticker', 'units', 'price', 'priceDate', 'closed', 'notes', 'institution', 'sipLast'];
-  const DATES = ['startDate', 'maturityDate', 'priceDate', 'sipLast'];
-  const NUMBERS = ['payDay', 'monthly', 'invested', 'rate', 'maturityAmount', 'currentValue', 'units', 'price'];
+  const COLS = ['id', 'type', 'name', 'startDate', 'maturityDate', 'payDay', 'monthly', 'invested', 'rate', 'maturityAmount', 'payout', 'currentValue', 'amfiCode', 'ticker', 'units', 'price', 'priceDate', 'closed', 'notes', 'institution', 'sipLast', 'closedOn', 'received', 'fromIpo'];
+  const DATES = ['startDate', 'maturityDate', 'priceDate', 'sipLast', 'closedOn'];
+  const NUMBERS = ['payDay', 'monthly', 'invested', 'rate', 'maturityAmount', 'currentValue', 'units', 'price', 'received'];
   let token = null, sheetId = '';
   try { const t = JSON.parse(sessionStorage.getItem('st-token')); if (t && t.until > Date.now()) token = t; } catch (e) { /* no saved session */ }
 
@@ -46,7 +46,7 @@ window.Sheets = (function () {
   const quote = t => encodeURIComponent("'" + t.replace(/'/g, "''") + "'");
   const values = async (tab, range) => (await api(`/values/${quote(tab)}${range ? '!' + range : ''}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`)).values || [];
   const put = (tab, a1, rows) => api(`/values/${quote(tab)}!${a1}?valueInputOption=RAW`, 'PUT', { values: rows });
-  const tabs = async () => (await api('?fields=sheets.properties(sheetId,title,index,gridProperties.columnCount)')).sheets.map(s => s.properties).sort((a, b) => a.index - b.index);
+  const tabs = async () => (await api('?fields=sheets.properties(sheetId,title,index,gridProperties(columnCount,rowCount))')).sheets.map(s => s.properties).sort((a, b) => a.index - b.index);
   const column = i => String.fromCharCode(65 + i);
 
   /* Reads the first tab and finds columns by header name. */
@@ -70,9 +70,10 @@ window.Sheets = (function () {
       NUMBERS.forEach(c => { h[c] = h[c] === '' || !isFinite(h[c]) ? '' : Number(h[c]); });
       ['id', 'type', 'name', 'payout', 'amfiCode', 'ticker', 'notes', 'institution'].forEach(c => { h[c] = String(h[c]); });
       h.closed = String(h.closed).toLowerCase() === 'true';
+      h.fromIpo = String(h.fromIpo).toLowerCase() === 'true';
       if (h.name) list.push(h);
     });
-    return { tab: first, head, list, all };
+    return { tab: first, head, list, all, used: rows.length };
   }
 
   async function load(id) {
@@ -99,6 +100,20 @@ window.Sheets = (function () {
     else await api(`/values/${quote(t.tab.title)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, 'POST', { values: [row] });
   }
 
+  /* Both halves of a part sale are written in one request, so neither can be saved alone. */
+  async function split(rest, sold) {
+    const t = await table(), old = t.list.find(x => x.id === rest.id);
+    if (!old) throw new Error('That entry is no longer in the sheet. Reload the page.');
+    const cells = next => t.head.map((c, j) => COLS.includes(c) ? next[c] ?? '' : old.raw[j] ?? null);
+    const at = t.used + 1, short = at - (t.tab.gridProperties?.rowCount || 1000);
+    if (short > 0) await api(':batchUpdate', 'POST', { requests: [{ appendDimension: { sheetId: t.tab.sheetId, dimension: 'ROWS', length: short } }] });
+    const range = row => `'${t.tab.title.replace(/'/g, "''")}'!A${row}`;
+    await api('/values:batchUpdate', 'POST', { valueInputOption: 'RAW', data: [
+      { range: range(old.row), values: [cells({ ...old, ...rest })] },
+      { range: range(at), values: [cells({ ...old, ...sold, id: crypto.randomUUID() })] }
+    ] });
+  }
+
   async function remove(id) {
     const t = await table(), old = t.list.find(x => x.id === id);
     if (old) await api(':batchUpdate', 'POST', { requests: [{ deleteDimension: { range: { sheetId: t.tab.sheetId, dimension: 'ROWS', startIndex: old.row - 1, endIndex: old.row } } }] });
@@ -111,5 +126,5 @@ window.Sheets = (function () {
     await put('Settings', 'A' + (i < 0 ? rows.length + 1 : i + 1), [[key, value]]);
   }
 
-  return { COLS, signIn, signOut, signedIn, load, save, remove, setSetting };
+  return { COLS, signIn, signOut, signedIn, load, save, split, remove, setSetting };
 })();

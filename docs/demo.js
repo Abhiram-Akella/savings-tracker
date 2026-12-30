@@ -15,6 +15,10 @@ window.Demo = function () {
     h('ppf', 'PPF', 'North Bank', { invested: 300000, currentValue: 352000, rate: 7.1 }),
     h('gold', 'Gold bonds', 'Demo Broker', { invested: 100000, currentValue: 141000 })
   ];
+  holdings.push(
+    h('stock', 'Sample IPO shares', 'Demo Broker', { invested: 15000, received: 23800, closed: true, fromIpo: true, startDate: m(-20), closedOn: m(-19) }),
+    h('fd', 'Old deposit', 'North Bank', { invested: 100000, received: 114200, closed: true, startDate: m(-30), closedOn: m(-6) }),
+    h('mf', 'Old sector fund', 'Oak AMC', { invested: 50000, received: 46500, closed: true, startDate: m(-14), closedOn: m(-2) }));
   const total = Logic.summary(holdings, on).total;
   const history = Array.from({ length: 19 }, (_, k) => ({ date: m(k - 18), value: Math.round(total * (0.62 + 0.38 * k / 18 + (k === 18 ? 0 : Math.sin(k * 1.7) * 0.014))) }));
   return { holdings, history, settings: { goal: 3000000, goalDate: m(18) } };

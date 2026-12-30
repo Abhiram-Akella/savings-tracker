@@ -54,3 +54,4 @@ label{display:flex;flex-direction:column;gap:4px;font-size:13px}label[hidden]{di
 .spinner{width:44px;height:44px;margin:auto;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spinner{animation-duration:2.4s}}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}tr[data-edit]{cursor:pointer}

@@ -140,6 +140,7 @@
     return `<div class="hero"><div><small>${filtered() ? 'Selected savings' : 'Total savings'}</small><div class="big">${money(s.total)}</div><small>${list.filter(h => !h.closed).length} holdings</small></div>
       <div class="stat"><div><small>Gain</small><b>${s.gain < 0 ? '▼' : '▲'} ${money(Math.abs(s.gain), short)}</b><small>${s.gainPct === null ? '' : s.gainPct.toFixed(1) + '% on invested'}</small></div>
       <div><small>Next 30 days</small><b>${money(soon, short)}</b><small>coming back to you</small></div></div></div>
+      ${data.holdings.filter(h => !h.closed && h.maturityDate && h.maturityDate <= on).map(h => `<p class="card warn" data-edit="${esc(h.id)}" style="cursor:pointer">⚠ ${esc(h.name)} has matured. Tap, then “Sold or matured” to record what you received.</p>`).join('')}
       <div class="grid">${cards}</div><p style="text-align:center"><button data-act="customise">${customising ? 'Done' : 'Customise dashboard'}</button></p>`;
   }
 
@@ -168,16 +169,16 @@
     const insts = [...new Set(data.holdings.map(h => h.institution).filter(Boolean))].sort();
     const opt = (v, l, s) => `<option value="${esc(v)}" ${v === s ? 'selected' : ''}>${esc(l)}</option>`;
     app.innerHTML = `<div class="shell"><header class="top"><div class="brand"><img src="icon.svg" alt="">Savings Tracker ${demo ? '<span class="pill">Sample data</span>' : ''}</div>
-      <nav class="tabs">${[['overview', 'Overview'], ['holdings', 'Holdings']].map(([k, l]) => `<button data-tab="${k}" aria-current="${tab === k}">${l}</button>`).join('')}</nav>
+      <nav class="tabs">${[['overview', 'Overview'], ['holdings', 'Holdings'], ['gains', 'Past gains']].map(([k, l]) => `<button data-tab="${k}" aria-current="${tab === k}">${l}</button>`).join('')}</nav>
       <button data-act="private" title="Hide amounts">${store.get('private') ? '🙈' : '👁'}</button><button data-act="theme" title="Light or dark">◐</button>
       <button data-act="reload" title="Reload from sheet">↻</button><button data-act="out">${demo ? 'Exit' : 'Sign out'}</button><button class="primary" data-act="add">+ Add</button></header>
       <div class="filters"><input type="search" data-f="q" placeholder="Search" value="${esc(filter.q)}" aria-label="Search">
         <select data-f="type" aria-label="Type">${opt('', 'All types', filter.type)}${Object.entries(Logic.TYPES).map(([k, v]) => opt(k, v, filter.type)).join('')}</select>
         <select data-f="inst" aria-label="Bank or issuer">${opt('', 'All banks', filter.inst)}${insts.map(i => opt(i, i, filter.inst)).join('')}</select>
-        <select data-f="status" aria-label="Status">${opt('open', 'Open', filter.status)}${opt('closed', 'Closed', filter.status)}${opt('all', 'Open and closed', filter.status)}</select>
-        <label style="flex-direction:row;align-items:center">Matures by<input type="date" data-f="before" value="${esc(filter.before)}"></label>
+        ${tab === 'gains' ? '' : `<select data-f="status" aria-label="Status">${opt('open', 'Open', filter.status)}${opt('closed', 'Closed', filter.status)}${opt('all', 'Open and closed', filter.status)}</select>
+        <label style="flex-direction:row;align-items:center">Matures by<input type="date" data-f="before" value="${esc(filter.before)}"></label>`}
         ${filtered() ? '<button class="ghost" data-act="clear">Clear filters</button>' : ''}</div>
-      <main>${tab === 'overview' ? overview() : holdings()}</main></div>`;
+      <main>${tab === 'overview' ? overview() : tab === 'gains' ? pastGains() : holdings()}</main></div>`;
   }
 
   const FIELDS = [
@@ -191,7 +192,7 @@
     ['amfiCode', 'AMFI code or ISIN', 'text', 'mf'], ['ticker', 'Ticker, e.g. NSE:INFY', 'text', 'stock'], ['units', 'Units or shares', 'number', 'mf stock']
   ];
 
-  function openForm(id) {
+  function openForm(id, past) {
     const old = data.holdings.find(h => h.id === id);
     let type = old?.type || 'fd';
     const input = ([k, label, kind, types]) => {
@@ -204,9 +205,12 @@
       <div class="types">${Object.entries(Logic.TYPES).map(([k, v]) => `<button type="button" data-pick="${k}">${v}</button>`).join('')}</div><br>
       <div class="form">${FIELDS.map(input).join('')}
       <label class="full">Notes<textarea name="notes" maxlength="2000" placeholder="Never passwords or account numbers">${esc(old?.notes)}</textarea></label>
-      <label class="full" style="flex-direction:row;gap:8px"><input type="checkbox" name="closed" ${old?.closed ? 'checked' : ''}> Closed or money received</label></div>
+      <label class="full" style="flex-direction:row;gap:8px"><input type="checkbox" name="closed" ${old?.closed || past ? 'checked' : ''}> Closed or money received</label>
+      <label class="shut">Closed on<input name="closedOn" type="date" value="${esc(old?.closedOn)}"></label>
+      <label class="shut">Total received (₹)<input name="received" type="number" step="any" min="0" value="${esc(old?.received)}"></label>
+      <label class="full" style="flex-direction:row;gap:8px"><input type="checkbox" name="fromIpo" ${old?.fromIpo ? 'checked' : ''}> Came from an IPO</label></div>
       <p class="bad" id="err" role="alert"></p>
-      <p style="display:flex;gap:8px">${old ? '<button type="button" id="del" class="bad">Delete</button>' : ''}<span style="flex:1"></span><button type="button" id="cancel">Cancel</button><button class="primary">Save to sheet</button></p></form>`;
+      <p style="display:flex;gap:8px">${old ? '<button type="button" id="del" class="bad">Delete</button>' : ''}${old && !old.closed ? '<button type="button" id="shut">Sold or matured…</button>' : ''}<span style="flex:1"></span><button type="button" id="cancel">Cancel</button><button class="primary">Save to sheet</button></p></form>`;
     const form = $('#entry');
     const pick = t => {
       type = t;
@@ -214,12 +218,18 @@
       form.querySelectorAll('[data-for]').forEach(l => { l.hidden = l.dataset.for !== '*' && !l.dataset.for.split(' ').includes(t); });
     };
     pick(type);
+    const shut = () => form.querySelectorAll('.shut').forEach(l => { l.hidden = !form.elements.closed.checked; });
+    form.elements.closed.onchange = shut;
+    shut();
+    if (old && !old.closed) $('#shut').onclick = () => openClose(old);
     form.onclick = e => { if (e.target.dataset.pick) pick(e.target.dataset.pick); };
     $('#cancel').onclick = () => dlg.close();
     if (old) $('#del').onclick = () => { if (confirm(`Delete "${old.name}" from the sheet?`)) write('Deleting from your sheet…', () => Sheets.remove(old.id), () => { data.holdings = data.holdings.filter(h => h !== old); }); };
     form.onsubmit = e => {
       e.preventDefault();
-      const h = { id: old?.id || '', type, closed: form.elements.closed.checked, notes: form.elements.notes.value };
+      const h = { id: old?.id || '', type, closed: form.elements.closed.checked, notes: form.elements.notes.value, fromIpo: form.elements.fromIpo.checked };
+      h.closedOn = h.closed ? form.elements.closedOn.value : '';
+      h.received = h.closed && form.elements.received.value !== '' ? Number(form.elements.received.value) : '';
       for (const [k, , kind] of FIELDS) {
         const el = form.elements[k], shown = !el.closest('[data-for]').hidden;
         h[k] = !shown ? '' : kind === 'number' && el.value !== '' ? Number(el.value) : el.value.trim();
@@ -234,6 +244,53 @@
       });
     };
     dlg.showModal();
+  }
+
+  function openClose(h) {
+    const on = today(), matured = h.maturityDate && h.maturityDate <= on;
+    const partial = ['stock', 'mf'].includes(h.type), byUnits = h.units !== '' && h.units !== undefined;
+    dlg.innerHTML = `<form id="closeForm" class="form"><h2 class="full">Close “${esc(h.name)}”</h2>
+      <label>Date sold or matured<input name="date" type="date" max="${on}" value="${matured ? h.maturityDate : on}" required></label>
+      <label>Total received (₹)<input name="amount" type="number" step="any" min="0" value="${Logic.expectedReceipt(h, on)}" required></label>
+      ${partial ? `<label class="full">Sold only part? ${byUnits ? `Units or shares sold (you hold ${esc(h.units)})` : `Invested amount of the part sold (of ${esc(h.invested)})`}<input name="part" type="number" step="any" min="0" placeholder="Leave empty if you sold everything"></label>` : ''}
+      <p class="muted full">Check the amount against your bank or broker. Include any interest paid out earlier.</p>
+      <p class="bad full" id="err" role="alert"></p>
+      <p class="full"><button class="primary">Move to past gains</button> <button type="button" id="cancel">Cancel</button></p></form>`;
+    $('#cancel').onclick = () => dlg.close();
+    $('#closeForm').onsubmit = e => {
+      e.preventDefault();
+      const f = e.target.elements, date = f.date.value, received = Number(f.amount.value), part = f.part?.value ? Number(f.part.value) : 0;
+      const whole = byUnits ? Number(h.units) : Number(h.invested);
+      if (part && part !== whole) {
+        let two;
+        try { two = Logic.split(h, part, date, received); } catch (x) { $('#err').textContent = x.message; return; }
+        write('Moving to past gains…', () => Sheets.split(two.rest, two.sold), () => { data.holdings.splice(data.holdings.indexOf(h), 1, two.rest, { ...two.sold, id: 'demo' + Date.now() }); });
+      } else {
+        const next = { ...h, closed: true, closedOn: date, received };
+        write('Moving to past gains…', () => Sheets.save({ id: h.id, closed: true, closedOn: date, received }), () => { data.holdings[data.holdings.indexOf(h)] = next; });
+      }
+    };
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function pastGains() {
+    const rows = Logic.gains(data.holdings.filter(h => (!filter.type || h.type === filter.type) && (!filter.inst || h.institution === filter.inst) &&
+      (!filter.q || (h.name + ' ' + h.institution + ' ' + h.notes).toLowerCase().includes(filter.q.toLowerCase()))), today());
+    const add = '<button data-act="addPast">+ Add a past investment</button>';
+    if (!rows.length) return `<div class="card wide"><h2>No past gains yet</h2><p class="muted">Use “Sold or matured” on a holding, or add one you closed earlier.</p>${add}</div>`;
+    const total = k => rows.reduce((a, r) => a + r[k], 0);
+    const signed = (v, f) => `<span class="${v < 0 ? 'bad' : 'good'}">${v < 0 ? '▼' : '▲'} ${money(Math.abs(v), f)}</span>`;
+    const by = key => {
+      const m = new Map();
+      rows.forEach(r => m.set(r[key], (m.get(r[key]) || 0) + r.gain));
+      const list = [...m].sort((a, b) => key === 'year' ? b[0].localeCompare(a[0]) : b[1] - a[1]), max = Math.max(1, ...list.map(x => Math.abs(x[1])));
+      return list.map(([label, v]) => `<div class="row" ${tipAttr(label, v)}><span>${esc(label)}</span><span class="track"><i style="width:${Math.abs(v) / max * 100}%;background:var(${v < 0 ? '--bad' : '--good'})"></i></span>${signed(v, short)}</div>`).join('');
+    };
+    return `<div class="hero"><div><small>Gain from closed investments, before tax</small><div class="big">${total('gain') < 0 ? '▼' : '▲'} ${money(Math.abs(total('gain')))}</div><small>${rows.length} closed</small></div>
+      <div class="stat"><div><small>Invested</small><b>${money(total('invested'), short)}</b></div><div><small>Received</small><b>${money(total('received'), short)}</b></div></div></div>
+      <div class="grid"><section class="card"><h2>By financial year</h2>${by('year')}</section><section class="card"><h2>By kind</h2>${by('group')}</section>
+      <section class="card wide"><h2><span>Everything closed</span>${add}</h2><div class="scroll"><table><tr><th>Name</th><th>Closed</th><th>Invested</th><th>Received</th><th>Gain</th><th>Held</th><th>Per year</th></tr>
+      ${rows.map(r => `<tr data-edit="${esc(r.id)}"><td>${esc(r.name)}<br><small class="muted">${r.group}</small></td><td>${r.closedOn ? day(r.closedOn) : 'Not set'}</td><td>${money(r.invested)}</td><td>${money(r.received)}</td><td>${signed(r.gain)}<br><small class="muted">${r.pct.toFixed(1)}%</small></td><td>${r.days === null ? '—' : r.days < 60 ? r.days + ' days' : Math.round(r.days / 30.44) + ' months'}</td><td>${r.yearly === null ? '—' : r.yearly.toFixed(1) + '%'}</td></tr>`).join('')}</table></div></section></div>`;
   }
 
   function openGoal() {
@@ -288,7 +345,7 @@
   }
 
   const actions = {
-    add: () => openForm(), goal: openGoal,
+    add: () => openForm(), addPast: () => openForm('', true), goal: openGoal,
     demo: () => { demo = true; data = Demo(); render(); },
     out: () => { if (!demo) Sheets.signOut(); demo = false; data = null; render(); },
     reload: () => { if (!demo) working('Reloading your sheet…', async () => { await load(); toast('Up to date'); }); },

@@ -31,6 +31,9 @@ After changing code: Deploy > Manage deployments > edit > New version.
 - Recurring deposits add each instalment on their own.
 - Mutual fund SIPs: set the monthly amount and day. The nightly job adds the amount, and units at the NAV it then has. Correct them against your statement now and then; skipped or failed payments are not detected.
 
+## Past gains
+"Sold or matured" on a holding records the date and amount received; a part sale of a stock or fund splits the entry. The Past gains tab totals them by financial year and kind, before tax.
+
 ## Estimates
 RD and cumulative deposit values are estimates. Interest is before tax.
 

@@ -1,5 +1,5 @@
-var COLS = ['id', 'type', 'name', 'startDate', 'maturityDate', 'payDay', 'monthly', 'invested', 'rate', 'maturityAmount', 'payout', 'currentValue', 'amfiCode', 'ticker', 'units', 'price', 'priceDate', 'closed', 'notes', 'institution', 'sipLast'];
-var TEXT = ['id', 'type', 'name', 'startDate', 'maturityDate', 'payout', 'amfiCode', 'ticker', 'priceDate', 'notes', 'institution', 'sipLast'];
+var COLS = ['id', 'type', 'name', 'startDate', 'maturityDate', 'payDay', 'monthly', 'invested', 'rate', 'maturityAmount', 'payout', 'currentValue', 'amfiCode', 'ticker', 'units', 'price', 'priceDate', 'closed', 'notes', 'institution', 'sipLast', 'closedOn', 'received', 'fromIpo'];
+var TEXT = ['id', 'type', 'name', 'startDate', 'maturityDate', 'payout', 'amfiCode', 'ticker', 'priceDate', 'notes', 'institution', 'sipLast', 'closedOn'];
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index').setTitle('Savings Tracker')

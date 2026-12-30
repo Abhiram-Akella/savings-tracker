@@ -40,3 +40,13 @@ test('SIP adds each instalment once, after its NAV arrives', () => {
   assert.strictEqual(L.sip({ ...f, ...c }, '2027-01-07'), null);
   assert.deepStrictEqual(L.sip({ ...f, sipLast: '' }, '2027-01-06'), { sipLast: '2027-01-06' });
 });
+test('past gains use amounts and the April financial year', () => {
+  const g = L.gains([{ closed: true, type: 'stock', fromIpo: true, invested: 100, received: 150, startDate: '2024-03-01', closedOn: '2026-03-31' },
+    { closed: true, type: 'mf', invested: 100, currentValue: 90 }, { type: 'fd', invested: 5 }], '2026-12-29');
+  assert.deepStrictEqual(g.map(x => [x.group, x.year, x.gain]), [['IPOs', 'FY 2025-26', 50], ['Mutual funds', 'Date not set', -10]]);
+});
+test('part sale divides units and cost', () => {
+  const two = L.split({ type: 'stock', units: 10, invested: 1000, currentValue: '' }, 4, '2026-12-29', 600);
+  assert.deepStrictEqual([two.sold.units, two.sold.invested, two.sold.received, two.rest.units, two.rest.invested], [4, 400, 600, 6, 600]);
+  assert.throws(() => L.split({ units: 10 }, 10, '2026-12-29', 1));
+});
